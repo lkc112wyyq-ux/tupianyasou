@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="纯前端图片压缩：上传、预览、按比例压缩、显示大小对比并下载。"
+    />
+    <title>图片压缩</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+
+  <body>
+    <!--
+      页面整体说明：
+      - 这是一个纯前端网站：所有压缩都在浏览器本地完成（Canvas 导出 Blob）
+      - 布局采用“顶部标题 + 中部控制台 + 下方预览对比”的结构
+      - 视觉风格偏苹果：毛玻璃、圆角卡片、柔和阴影与渐变背景
+    -->
+
+    <div class="bg" aria-hidden="true"></div>
+
+    <main class="page">
+      <header class="header">
+        <div class="brand">
+          <div class="brand__icon" aria-hidden="true">
+            <span class="brand__dot"></span>
+          </div>
+          <div>
+            <h1 class="brand__title">图片压缩</h1>
+            <p class="brand__subtitle">本地处理 · 可预览对比 · 一键下载</p>
+          </div>
+        </div>
+
+        <div class="header__meta">
+          <span class="pill" id="privacyPill">不上传服务器</span>
+        </div>
+      </header>
+
+      <section class="grid">
+        <!-- 左侧：上传 + 参数控制 -->
+        <section class="card">
+          <div class="card__titleRow">
+            <h2 class="card__title">上传与设置</h2>
+            <button class="btn btn--ghost" id="resetBtn" type="button" disabled>
+              重置
+            </button>
+          </div>
+
+          <!-- 上传区：支持点击与拖拽 -->
+          <div class="uploader" id="dropZone" role="button" tabindex="0">
+            <input
+              id="fileInput"
+              class="uploader__input"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/x-icon"
+            />
+
+            <div class="uploader__content">
+              <div class="uploader__badge" aria-hidden="true">＋</div>
+              <div class="uploader__text">
+                <div class="uploader__headline">点击选择图片</div>
+                <div class="uploader__sub">
+                  或把 PNG / JPG / WebP 拖到这里
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="controls" aria-live="polite">
+            <!-- 缩放比例：影响尺寸与体积 -->
+            <div class="control">
+              <div class="control__row">
+                <label class="control__label" for="scaleRange">缩放比例</label>
+                <output class="control__value" id="scaleOut">80%</output>
+              </div>
+              <input
+                id="scaleRange"
+                class="range"
+                type="range"
+                min="10"
+                max="100"
+                step="1"
+                value="80"
+              />
+              <div class="control__hint">
+                建议先从 80% 开始，体积通常会明显下降。
+              </div>
+            </div>
+
+            <!-- 输出格式：决定编码方式 -->
+            <div class="control">
+              <div class="control__row">
+                <label class="control__label" for="formatSelect">输出格式</label>
+              </div>
+              <select id="formatSelect" class="select">
+                <option value="keep" selected>保持原格式</option>
+                <option value="image/jpeg">JPEG（适合照片）</option>
+                <option value="image/png">PNG（适合透明图标）</option>
+                <option value="image/webp">WebP（更省空间）</option>
+              </select>
+              <div class="control__hint">
+                PNG 的“质量”不可调；要更小体积可考虑 WebP。
+              </div>
+            </div>
+
+            <!-- 质量：只对 JPEG/WebP 生效 -->
+            <div class="control" id="qualityGroup">
+              <div class="control__row">
+                <label class="control__label" for="qualityRange">压缩质量</label>
+                <output class="control__value" id="qualityOut">75</output>
+              </div>
+              <input
+                id="qualityRange"
+                class="range"
+                type="range"
+                min="10"
+                max="100"
+                step="1"
+                value="75"
+              />
+              <div class="control__hint">
+                数值越高画质越好、体积越大（建议 65–85）。
+              </div>
+            </div>
+
+            <div class="actions">
+              <button class="btn" id="compressBtn" type="button" disabled>
+                开始压缩
+              </button>
+              <a
+                class="btn btn--secondary"
+                id="downloadBtn"
+                href="#"
+                download
+                aria-disabled="true"
+              >
+                下载压缩后的图片
+              </a>
+            </div>
+
+            <div class="stats">
+              <div class="stat">
+                <div class="stat__label">原图大小</div>
+                <div class="stat__value" id="beforeSize">-</div>
+              </div>
+              <div class="stat">
+                <div class="stat__label">压缩后大小</div>
+                <div class="stat__value" id="afterSize">-</div>
+              </div>
+              <div class="stat">
+                <div class="stat__label">节省</div>
+                <div class="stat__value" id="savedPct">-</div>
+              </div>
+            </div>
+
+            <p class="note" id="statusText">
+              提示：上传后点击“开始压缩”，压缩后的结果会出现在右侧预览区。
+            </p>
+          </div>
+        </section>
+
+        <!-- 右侧：预览对比 -->
+        <section class="card">
+          <div class="card__titleRow">
+            <h2 class="card__title">预览对比</h2>
+            <div class="seg">
+              <button class="seg__btn seg__btn--active" id="fitBtn" type="button">
+                适应
+              </button>
+              <button class="seg__btn" id="actualBtn" type="button">原始</button>
+            </div>
+          </div>
+
+          <div class="previewGrid" id="previewGrid">
+            <figure class="preview">
+              <figcaption class="preview__cap">
+                <span>原图</span>
+                <span class="preview__meta" id="beforeMeta">-</span>
+              </figcaption>
+              <div class="preview__stage" data-mode="fit">
+                <img id="beforeImg" alt="原图预览" />
+                <div class="preview__empty" id="beforeEmpty">
+                  还没有图片
+                </div>
+              </div>
+            </figure>
+
+            <figure class="preview">
+              <figcaption class="preview__cap">
+                <span>压缩后</span>
+                <span class="preview__meta" id="afterMeta">-</span>
+              </figcaption>
+              <div class="preview__stage" data-mode="fit">
+                <img id="afterImg" alt="压缩后预览" />
+                <div class="preview__empty" id="afterEmpty">
+                  等待压缩结果
+                </div>
+              </div>
+            </figure>
+          </div>
+
+          <div class="tips">
+            <div class="tips__item">
+              <div class="tips__title">小贴士</div>
+              <div class="tips__text">
+                如果图片是“照片”，选择 JPEG 或 WebP 通常会更小；如果需要透明背景，选择 PNG 或 WebP。
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <footer class="footer">
+        <span>© 本地图片压缩工具</span>
+        <span class="footer__sep" aria-hidden="true">·</span>
+        <span>无需登录</span>
+        <span class="footer__sep" aria-hidden="true">·</span>
+        <span>无需上传</span>
+      </footer>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
+
